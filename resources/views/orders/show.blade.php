@@ -130,7 +130,7 @@
                     <span>-{{ number_format($order->shipping_fee) }}đ</span>
                 </div>
                 <div class="d-flex justify-content-between p-2 rounded {{ $order->status === 'cancelled' ? 'bg-light' : 'bg-success-subtle' }}">
-                    <span class="fw-semibold">Lợi nhuận gộp:</span>
+                    <span class="fw-semibold">Lợi nhuận đơn:</span>
                     <span class="fw-bold fs-5 {{ $order->status === 'cancelled' ? 'text-muted text-decoration-line-through' : ($order->total_profit >= 0 ? 'text-success' : 'text-danger') }}">
                         {{ number_format($order->total_profit) }}đ
                     </span>

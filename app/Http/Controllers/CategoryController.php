@@ -54,15 +54,15 @@ class CategoryController extends Controller
 
     public function edit(Category $category)
     {
-        abort_if($category->shop_id !== $this->currentShopId(), 403);
+        $this->authorize('update', $category);
 
         return view('categories.edit', compact('category'));
     }
 
     public function update(Request $request, Category $category)
     {
+        $this->authorize('update', $category);
         $shopId = $this->currentShopId();
-        abort_if($category->shop_id !== $shopId, 403);
 
         $validated = $request->validate([
             'name' => [
@@ -83,7 +83,7 @@ class CategoryController extends Controller
 
     public function destroy(Category $category)
     {
-        abort_if($category->shop_id !== $this->currentShopId(), 403);
+        $this->authorize('delete', $category);
 
         $category->delete();
 

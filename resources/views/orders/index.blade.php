@@ -67,8 +67,9 @@
                 <label class="form-label small text-muted mb-1">Đến ngày</label>
                 <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
             </div>
-            <div class="col-md-1 d-grid">
-                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i></button>
+            <div class="col-md-1 d-flex gap-1">
+                <button type="submit" class="btn btn-outline-primary flex-grow-1" title="Lọc"><i class="bi bi-search"></i></button>
+                <a href="{{ route('orders.index') }}" class="btn btn-outline-secondary" title="Xóa lọc"><i class="bi bi-x-lg"></i></a>
             </div>
         </form>
     </div>

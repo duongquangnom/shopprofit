@@ -18,7 +18,7 @@ Route::get('/', function () {
 
 Auth::routes();
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'has.shop'])->group(function () {
     Route::get('/home', [HomeController::class, 'index'])->name('home');
 
     // Danh mục sản phẩm

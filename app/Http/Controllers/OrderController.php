@@ -41,11 +41,21 @@ class OrderController extends Controller
         }
 
         if ($request->filled('date_from')) {
-            $query->whereDate('order_date', '>=', $request->date('date_from'));
+            try {
+                $from = Carbon::createFromFormat('Y-m-d', $request->string('date_from')->toString());
+                $query->whereDate('order_date', '>=', $from->toDateString());
+            } catch (\Throwable $e) {
+                // Bỏ qua tham số ngày không hợp lệ trên URL
+            }
         }
 
         if ($request->filled('date_to')) {
-            $query->whereDate('order_date', '<=', $request->date('date_to'));
+            try {
+                $to = Carbon::createFromFormat('Y-m-d', $request->string('date_to')->toString());
+                $query->whereDate('order_date', '<=', $to->toDateString());
+            } catch (\Throwable $e) {
+                // Bỏ qua tham số ngày không hợp lệ trên URL
+            }
         }
 
         $summaryQuery = (clone $query)->where('status', 'completed');
@@ -78,9 +88,9 @@ class OrderController extends Controller
             'channel' => ['required', Rule::in(array_keys(Order::CHANNELS))],
             'payment_method' => ['required', Rule::in(array_keys(Order::PAYMENT_METHODS))],
             'order_date' => ['nullable', 'date'],
-            'discount_amount' => ['nullable', 'numeric', 'min:0'],
-            'shipping_fee' => ['nullable', 'numeric', 'min:0'],
-            'platform_fee' => ['nullable', 'numeric', 'min:0'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'shipping_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
+            'platform_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'note' => ['nullable', 'string', 'max:1000'],
             'products' => ['required', 'array', 'min:1'],
             'products.*.id' => [
@@ -89,7 +99,7 @@ class OrderController extends Controller
                     ->where('shop_id', $shopId)
                     ->whereNull('deleted_at'),
             ],
-            'products.*.quantity' => ['required', 'integer', 'min:1'],
+            'products.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
         ], [
             'products.required' => 'Vui lòng chọn ít nhất 1 sản phẩm.',
             'products.*.id.required' => 'Vui lòng chọn sản phẩm.',
@@ -158,13 +168,19 @@ class OrderController extends Controller
                 ];
             }
 
-            $totalAmount = max(0, $subtotalAmount - $discountAmount);
+            if ($discountAmount > $subtotalAmount) {
+                throw ValidationException::withMessages([
+                    'discount_amount' => 'Số tiền giảm giá không được lớn hơn tổng tiền hàng (' . number_format($subtotalAmount) . 'đ).',
+                ]);
+            }
+
+            $totalAmount = $subtotalAmount - $discountAmount;
             $totalProfit = $totalAmount - $totalCost - $platformFee - $shippingFee;
 
             $order = Order::create([
                 'shop_id' => $shopId,
                 'user_id' => Auth::id(),
-                'order_code' => Order::generateOrderCode($shopId),
+                'order_code' => Order::generateOrderCode($shopId, $orderDate),
                 'customer_name' => $validated['customer_name'] ?? null,
                 'customer_phone' => $validated['customer_phone'] ?? null,
                 'channel' => $validated['channel'],
@@ -195,7 +211,7 @@ class OrderController extends Controller
 
     public function show(Order $order)
     {
-        abort_if($order->shop_id !== $this->currentShopId(), 403);
+        $this->authorize('view', $order);
         $order->load(['items.product', 'user']);
 
         return view('orders.show', compact('order'));
@@ -203,8 +219,8 @@ class OrderController extends Controller
 
     public function cancel(Order $order)
     {
+        $this->authorize('cancel', $order);
         $shopId = $this->currentShopId();
-        abort_if($order->shop_id !== $shopId, 403);
 
         DB::transaction(function () use ($order, $shopId) {
             $lockedOrder = Order::where('id', $order->id)

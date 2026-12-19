@@ -24,10 +24,10 @@ class ExpenseController extends Controller
         }
 
         if ($request->filled('month')) {
-            [$year, $month] = array_pad(explode('-', $request->string('month')->toString()), 2, null);
-            if ($year && $month) {
-                $query->whereYear('expense_date', (int) $year)
-                      ->whereMonth('expense_date', (int) $month);
+            $monthInput = $request->string('month')->toString();
+            if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $monthInput, $matches)) {
+                $query->whereYear('expense_date', (int) $matches[1])
+                      ->whereMonth('expense_date', (int) $matches[2]);
             }
         }
 
@@ -70,14 +70,14 @@ class ExpenseController extends Controller
 
     public function edit(Expense $expense)
     {
-        abort_if($expense->shop_id !== $this->currentShopId(), 403);
+        $this->authorize('update', $expense);
 
         return view('expenses.edit', compact('expense'));
     }
 
     public function update(Request $request, Expense $expense)
     {
-        abort_if($expense->shop_id !== $this->currentShopId(), 403);
+        $this->authorize('update', $expense);
         $validated = $this->validateExpense($request);
 
         $expense->update($validated);
@@ -87,7 +87,7 @@ class ExpenseController extends Controller
 
     public function destroy(Expense $expense)
     {
-        abort_if($expense->shop_id !== $this->currentShopId(), 403);
+        $this->authorize('delete', $expense);
         $expense->delete();
 
         return redirect()->route('expenses.index')->with('success', 'Đã xóa khoản chi phí!');
@@ -98,7 +98,7 @@ class ExpenseController extends Controller
         return $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'category' => ['required', Rule::in(array_keys(Expense::CATEGORIES))],
-            'amount' => ['required', 'numeric', 'min:0'],
+            'amount' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
             'expense_date' => ['required', 'date'],
             'description' => ['nullable', 'string', 'max:1000'],
         ], [

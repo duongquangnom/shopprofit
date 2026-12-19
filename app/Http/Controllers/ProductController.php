@@ -76,8 +76,8 @@ class ProductController extends Controller
 
     public function edit(Product $product)
     {
+        $this->authorize('update', $product);
         $shopId = $this->currentShopId();
-        abort_if($product->shop_id !== $shopId, 403);
 
         $categories = Category::where('shop_id', $shopId)->orderBy('name')->get();
 
@@ -86,8 +86,8 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product)
     {
+        $this->authorize('update', $product);
         $shopId = $this->currentShopId();
-        abort_if($product->shop_id !== $shopId, 403);
 
         $validated = $this->validateProduct($request, $shopId, $product->id);
 
@@ -106,7 +106,7 @@ class ProductController extends Controller
 
     public function destroy(Product $product)
     {
-        abort_if($product->shop_id !== $this->currentShopId(), 403);
+        $this->authorize('delete', $product);
 
         $product->delete();
 
@@ -127,12 +127,13 @@ class ProductController extends Controller
                 'max:100',
                 Rule::unique('products', 'sku')
                     ->where('shop_id', $shopId)
+                    ->whereNull('deleted_at')
                     ->ignore($ignoreId),
             ],
-            'cost_price' => ['required', 'numeric', 'min:0'],
-            'selling_price' => ['required', 'numeric', 'min:0'],
-            'stock_quantity' => ['required', 'integer', 'min:0'],
-            'low_stock_threshold' => ['required', 'integer', 'min:0'],
+            'cost_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
+            'selling_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
+            'stock_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'low_stock_threshold' => ['required', 'integer', 'min:0', 'max:1000000'],
         ], [
             'name.required' => 'Vui lòng nhập tên sản phẩm.',
             'sku.unique' => 'Mã SKU này đã tồn tại trong cửa hàng.',

@@ -37,12 +37,10 @@ class HomeController extends Controller
                 $endDate = now()->subMonthNoOverflow()->endOfMonth();
                 break;
             case 'custom':
-                $startDate = $request->filled('date_from')
-                    ? Carbon::parse($request->string('date_from'))->startOfDay()
-                    : now()->startOfMonth();
-                $endDate = $request->filled('date_to')
-                    ? Carbon::parse($request->string('date_to'))->endOfDay()
-                    : now()->endOfDay();
+                $startDate = $this->parseDateSafely($request->string('date_from')->toString())?->startOfDay()
+                    ?? now()->startOfMonth();
+                $endDate = $this->parseDateSafely($request->string('date_to')->toString())?->endOfDay()
+                    ?? now()->endOfDay();
                 break;
             case 'this_month':
             default:
@@ -70,6 +68,7 @@ class HomeController extends Controller
             ->sum('amount');
 
         $netProfit = $grossProfit - $totalExpenses;
+        $grossMargin = $revenue > 0 ? ($grossProfit / $revenue) * 100 : 0;
         $profitMargin = $revenue > 0 ? ($netProfit / $revenue) * 100 : 0;
 
         // Du lieu bieu do theo ngay
@@ -101,8 +100,10 @@ class HomeController extends Controller
         $chartNetProfit = [];
 
         $chartEnd = $endDate->copy();
+        $chartTruncated = false;
         if ($startDate->diffInDays($chartEnd) > 61) {
             $chartStart = $chartEnd->copy()->subDays(30)->startOfDay();
+            $chartTruncated = true;
         } else {
             $chartStart = $startDate->copy()->startOfDay();
         }
@@ -119,19 +120,20 @@ class HomeController extends Controller
             $chartNetProfit[] = round($gp - $exp, 2);
         }
 
-        // Top 5 san pham ban chay trong ky
+        // Top 5 san pham ban chay trong ky (nhom theo product_id de khong tach dong khi doi ten SP)
         $topProducts = OrderItem::query()
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->where('orders.shop_id', $shopId)
             ->where('orders.status', 'completed')
             ->whereBetween('orders.order_date', [$startDate, $endDate])
             ->select(
-                DB::raw("COALESCE(order_items.product_name_snapshot, 'Sản phẩm đã xóa') as product_name"),
+                'order_items.product_id',
+                DB::raw("MAX(COALESCE(order_items.product_name_snapshot, 'Sản phẩm đã xóa')) as product_name"),
                 DB::raw('SUM(order_items.quantity) as total_qty'),
                 DB::raw('SUM(order_items.subtotal_amount) as total_sales'),
                 DB::raw('SUM(order_items.subtotal_profit) as total_profit')
             )
-            ->groupBy('product_name')
+            ->groupBy('order_items.product_id')
             ->orderByDesc('total_profit')
             ->limit(5)
             ->get();
@@ -157,9 +159,11 @@ class HomeController extends Controller
             'orderCount',
             'revenue',
             'grossProfit',
+            'grossMargin',
             'totalExpenses',
             'netProfit',
             'profitMargin',
+            'chartTruncated',
             'chartLabels',
             'chartRevenue',
             'chartGrossProfit',
@@ -168,5 +172,18 @@ class HomeController extends Controller
             'recentOrders',
             'lowStockProducts'
         ));
+    }
+
+    private function parseDateSafely(string $value): ?Carbon
+    {
+        if ($value === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::createFromFormat('Y-m-d', $value);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

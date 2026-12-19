@@ -72,30 +72,41 @@
                     </button>
                 </div>
                 <div class="card-body">
-                    <div id="product-list">
-                        <div class="row g-2 mb-2 product-item align-items-center">
-                            <div class="col-md-7">
-                                <select name="products[0][id]" class="form-select product-select" required>
-                                    <option value="" data-cost="0" data-price="0" data-stock="0">-- Chọn sản phẩm --</option>
-                                    @foreach ($products as $product)
-                                        <option value="{{ $product->id }}"
-                                                data-cost="{{ (float) $product->cost_price }}"
-                                                data-price="{{ (float) $product->selling_price }}"
-                                                data-stock="{{ $product->stock_quantity }}">
-                                            {{ $product->name }} — Bán: {{ number_format($product->selling_price) }}đ (Tồn: {{ $product->stock_quantity }})
-                                        </option>
-                                    @endforeach
-                                </select>
+                    @php
+                        $oldProducts = old('products');
+                        if (!is_array($oldProducts) || empty($oldProducts)) {
+                            $oldProducts = [['id' => '', 'quantity' => 1]];
+                        }
+                        $oldProducts = array_values($oldProducts);
+                    @endphp
+                    <div id="product-list" data-next-index="{{ count($oldProducts) }}">
+                        @foreach ($oldProducts as $idx => $oldItem)
+                            <div class="row g-2 mb-2 product-item align-items-center">
+                                <div class="col-md-7">
+                                    <select name="products[{{ $idx }}][id]" class="form-select product-select" required>
+                                        <option value="" data-cost="0" data-price="0" data-stock="0">-- Chọn sản phẩm --</option>
+                                        @foreach ($products as $product)
+                                            <option value="{{ $product->id }}"
+                                                    data-cost="{{ (float) $product->cost_price }}"
+                                                    data-price="{{ (float) $product->selling_price }}"
+                                                    data-stock="{{ $product->stock_quantity }}"
+                                                    {{ (string) ($oldItem['id'] ?? '') === (string) $product->id ? 'selected' : '' }}>
+                                                {{ $product->name }} — Bán: {{ number_format($product->selling_price) }}đ (Tồn: {{ $product->stock_quantity }})
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <div class="small text-danger mt-1 stock-warning d-none"></div>
+                                </div>
+                                <div class="col-md-3">
+                                    <input type="number" name="products[{{ $idx }}][quantity]" class="form-control product-qty" value="{{ $oldItem['quantity'] ?? 1 }}" min="1" max="1000000" placeholder="Số lượng" required>
+                                </div>
+                                <div class="col-md-2 text-end">
+                                    <button type="button" class="btn btn-outline-danger btn-sm remove-row" {{ count($oldProducts) <= 1 ? 'disabled' : '' }} title="Xóa dòng">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
                             </div>
-                            <div class="col-md-3">
-                                <input type="number" name="products[0][quantity]" class="form-control product-qty" value="1" min="1" placeholder="Số lượng" required>
-                            </div>
-                            <div class="col-md-2 text-end">
-                                <button type="button" class="btn btn-outline-danger btn-sm remove-row" disabled title="Xóa dòng">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </div>
-                        </div>
+                        @endforeach
                     </div>
                     <div class="small text-muted mt-2">
                         <i class="bi bi-info-circle me-1"></i>Giá vốn và giá bán sẽ được lưu cố định tại thời điểm tạo đơn để báo cáo lịch sử luôn chính xác.
@@ -165,9 +176,10 @@
                     </option>
                 @endforeach
             </select>
+            <div class="small text-danger mt-1 stock-warning d-none"></div>
         </div>
         <div class="col-md-3">
-            <input type="number" name="products[__INDEX__][quantity]" class="form-control product-qty" value="1" min="1" placeholder="Số lượng" required>
+            <input type="number" name="products[__INDEX__][quantity]" class="form-control product-qty" value="1" min="1" max="1000000" placeholder="Số lượng" required>
         </div>
         <div class="col-md-2 text-end">
             <button type="button" class="btn btn-outline-danger btn-sm remove-row" title="Xóa dòng">
@@ -187,7 +199,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const template = document.getElementById('product-row-template');
     if (!productList || !addBtn || !template) return;
 
-    let rowIndex = 1;
+    let rowIndex = parseInt(productList.dataset.nextIndex || '1', 10);
 
     function formatVND(amount) {
         return new Intl.NumberFormat('vi-VN').format(Math.round(amount)) + 'đ';
@@ -204,17 +216,41 @@ document.addEventListener('DOMContentLoaded', function () {
     function recalc() {
         let subtotal = 0;
         let totalCost = 0;
+        const selectedTotals = {};
 
         productList.querySelectorAll('.product-item').forEach((row) => {
             const select = row.querySelector('.product-select');
             const qtyInput = row.querySelector('.product-qty');
+            const pid = select.value;
+            const qty = Math.max(0, parseInt(qtyInput.value || 0, 10));
+            if (pid) {
+                selectedTotals[pid] = (selectedTotals[pid] || 0) + qty;
+            }
+        });
+
+        productList.querySelectorAll('.product-item').forEach((row) => {
+            const select = row.querySelector('.product-select');
+            const qtyInput = row.querySelector('.product-qty');
+            const warningEl = row.querySelector('.stock-warning');
             const opt = select.options[select.selectedIndex];
+            const pid = select.value;
             const price = parseFloat(opt?.dataset.price || 0);
             const cost = parseFloat(opt?.dataset.cost || 0);
+            const stock = parseInt(opt?.dataset.stock || 0, 10);
             const qty = Math.max(0, parseInt(qtyInput.value || 0, 10));
 
             subtotal += price * qty;
             totalCost += cost * qty;
+
+            if (warningEl) {
+                if (pid && selectedTotals[pid] > stock) {
+                    warningEl.textContent = `Tổng số lượng (${selectedTotals[pid]}) vượt tồn kho (${stock}).`;
+                    warningEl.classList.remove('d-none');
+                } else {
+                    warningEl.textContent = '';
+                    warningEl.classList.add('d-none');
+                }
+            }
         });
 
         const discount = Math.max(0, parseFloat(document.getElementById('discount_amount').value || 0));

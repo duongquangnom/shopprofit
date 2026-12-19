@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -90,20 +91,26 @@ class Order extends Model
         return self::STATUSES[$this->status] ?? $this->status;
     }
 
-    public static function generateOrderCode(int $shopId): string
+    public static function generateOrderCode(int $shopId, ?CarbonInterface $orderDate = null): string
     {
-        $prefix = 'DH-' . now()->format('Ymd') . '-';
-        $lastOrder = self::where('shop_id', $shopId)
-            ->where('order_code', 'like', $prefix . '%')
-            ->orderByDesc('id')
-            ->first();
+        $date = $orderDate ?? now();
+        $prefix = 'DH-' . $date->format('Ymd') . '-';
 
-        $nextNumber = 1;
-        if ($lastOrder && $lastOrder->order_code) {
-            $suffix = (int) substr($lastOrder->order_code, strlen($prefix));
-            $nextNumber = $suffix + 1;
+        // Khóa các đơn cùng shop + cùng ngày để tránh trùng mã khi nhiều request chạy song song
+        $codes = self::where('shop_id', $shopId)
+            ->where('order_code', 'like', $prefix . '%')
+            ->lockForUpdate()
+            ->pluck('order_code');
+
+        $maxSuffix = 0;
+        $prefixLen = strlen($prefix);
+        foreach ($codes as $code) {
+            $suffix = (int) substr((string) $code, $prefixLen);
+            if ($suffix > $maxSuffix) {
+                $maxSuffix = $suffix;
+            }
         }
 
-        return $prefix . str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) ($maxSuffix + 1), 3, '0', STR_PAD_LEFT);
     }
 }

@@ -60,9 +60,9 @@
         <div class="card kpi-card p-3 h-100">
             <div class="d-flex justify-content-between align-items-start">
                 <div>
-                    <div class="text-muted small">Lợi nhuận gộp</div>
+                    <div class="text-muted small">Lợi nhuận gộp (sau phí bán)</div>
                     <div class="fs-4 fw-bold text-success mt-1">{{ number_format($grossProfit) }}đ</div>
-                    <div class="small text-muted mt-1">Sau giá vốn & phí bán hàng</div>
+                    <div class="small text-muted mt-1">Biên gộp: <strong>{{ number_format($grossMargin, 1) }}%</strong></div>
                 </div>
                 <div class="kpi-icon bg-success-subtle text-success">
                     <i class="bi bi-graph-up"></i>
@@ -108,7 +108,12 @@
 <div class="row g-3 mb-4">
     <div class="col-lg-8">
         <div class="card h-100">
-            <div class="card-header py-3">Biểu đồ Doanh thu & Lợi nhuận theo ngày</div>
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <span>Biểu đồ Doanh thu & Lợi nhuận theo ngày</span>
+                @if ($chartTruncated)
+                    <span class="badge bg-warning-subtle text-warning-emphasis small">Hiển thị 31 ngày gần nhất</span>
+                @endif
+            </div>
             <div class="card-body">
                 <div style="height: 290px;">
                     <canvas id="profitChart"></canvas>
@@ -118,7 +123,10 @@
     </div>
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header py-3">Top sản phẩm sinh lời</div>
+            <div class="card-header py-3">
+                <div>Top sản phẩm sinh lời</div>
+                <div class="text-muted fw-normal" style="font-size: 0.72rem;">Tính theo giá bán − giá vốn (trước giảm giá & phí đơn)</div>
+            </div>
             <div class="card-body p-0">
                 <ul class="list-group list-group-flush">
                     @forelse ($topProducts as $item)
