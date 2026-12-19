@@ -1,57 +1,73 @@
 @extends('layouts.app')
 
+@section('title', 'Thêm sản phẩm')
+
 @section('content')
-<div class="container">
-    <div class="row justify-content-center">
-        <div class="col-md-8">
-            <div class="card">
-                <div class="card-header">Thêm sản phẩm mới</div>
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header py-3">Thêm sản phẩm mới</div>
+            <div class="card-body">
+                <form method="POST" action="{{ route('products.store') }}">
+                    @csrf
 
-                <div class="card-body">
-                    <form method="POST" action="{{ route('products.store') }}">
-                        @csrf
-
-                        <div class="mb-3">
-                            <label for="name" class="form-label">Tên sản phẩm</label>
-                            <input type="text" class="form-control @error('name') is-invalid @enderror" id="name" name="name" value="{{ old('name') }}" required>
-                            @error('name')
-                                <span class="invalid-feedback">{{ $message }}</span>
-                            @enderror
+                    <div class="row">
+                        <div class="col-md-8 mb-3">
+                            <label for="name" class="form-label">Tên sản phẩm <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control @error('name') is-invalid @enderror" id="name" name="name" value="{{ old('name') }}" required autofocus>
+                            @error('name')<span class="invalid-feedback">{{ $message }}</span>@enderror
                         </div>
-
-                        <div class="mb-3">
+                        <div class="col-md-4 mb-3">
                             <label for="sku" class="form-label">Mã SKU (tùy chọn)</label>
-                            <input type="text" class="form-control" id="sku" name="sku" value="{{ old('sku') }}">
+                            <input type="text" class="form-control @error('sku') is-invalid @enderror" id="sku" name="sku" value="{{ old('sku') }}" placeholder="VD: SP001">
+                            @error('sku')<span class="invalid-feedback">{{ $message }}</span>@enderror
                         </div>
+                    </div>
 
-                        <div class="mb-3">
-                            <label for="cost_price" class="form-label">Giá vốn (VNĐ)</label>
-                            <input type="number" step="0.01" class="form-control @error('cost_price') is-invalid @enderror" id="cost_price" name="cost_price" value="{{ old('cost_price') }}" required>
-                            @error('cost_price')
-                                <span class="invalid-feedback">{{ $message }}</span>
-                            @enderror
+                    <div class="mb-3">
+                        <label for="category_id" class="form-label">Danh mục</label>
+                        <select class="form-select @error('category_id') is-invalid @enderror" id="category_id" name="category_id">
+                            <option value="">-- Không phân loại --</option>
+                            @foreach ($categories as $category)
+                                <option value="{{ $category->id }}" {{ (string) old('category_id') === (string) $category->id ? 'selected' : '' }}>
+                                    {{ $category->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('category_id')<span class="invalid-feedback">{{ $message }}</span>@enderror
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="cost_price" class="form-label">Giá vốn (VNĐ) <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" class="form-control @error('cost_price') is-invalid @enderror" id="cost_price" name="cost_price" value="{{ old('cost_price') }}" required>
+                            @error('cost_price')<span class="invalid-feedback">{{ $message }}</span>@enderror
                         </div>
-
-                        <div class="mb-3">
-                            <label for="selling_price" class="form-label">Giá bán (VNĐ)</label>
-                            <input type="number" step="0.01" class="form-control @error('selling_price') is-invalid @enderror" id="selling_price" name="selling_price" value="{{ old('selling_price') }}" required>
-                            @error('selling_price')
-                                <span class="invalid-feedback">{{ $message }}</span>
-                            @enderror
+                        <div class="col-md-6 mb-3">
+                            <label for="selling_price" class="form-label">Giá bán (VNĐ) <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" class="form-control @error('selling_price') is-invalid @enderror" id="selling_price" name="selling_price" value="{{ old('selling_price') }}" required>
+                            @error('selling_price')<span class="invalid-feedback">{{ $message }}</span>@enderror
                         </div>
+                    </div>
 
-                        <div class="mb-3">
-                            <label for="stock_quantity" class="form-label">Số lượng tồn kho</label>
-                            <input type="number" class="form-control @error('stock_quantity') is-invalid @enderror" id="stock_quantity" name="stock_quantity" value="{{ old('stock_quantity', 0) }}" required>
-                            @error('stock_quantity')
-                                <span class="invalid-feedback">{{ $message }}</span>
-                            @enderror
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="stock_quantity" class="form-label">Số lượng tồn kho <span class="text-danger">*</span></label>
+                            <input type="number" min="0" class="form-control @error('stock_quantity') is-invalid @enderror" id="stock_quantity" name="stock_quantity" value="{{ old('stock_quantity', 0) }}" required>
+                            @error('stock_quantity')<span class="invalid-feedback">{{ $message }}</span>@enderror
                         </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="low_stock_threshold" class="form-label">Ngưỡng cảnh báo sắp hết <span class="text-danger">*</span></label>
+                            <input type="number" min="0" class="form-control @error('low_stock_threshold') is-invalid @enderror" id="low_stock_threshold" name="low_stock_threshold" value="{{ old('low_stock_threshold', 5) }}" required>
+                            @error('low_stock_threshold')<span class="invalid-feedback">{{ $message }}</span>@enderror
+                        </div>
+                    </div>
 
-                        <button type="submit" class="btn btn-success">Lưu sản phẩm</button>
-                        <a href="{{ route('products.index') }}" class="btn btn-secondary">Quay lại</a>
-                    </form>
-                </div>
+                    <div class="mt-2">
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Lưu sản phẩm</button>
+                        <a href="{{ route('products.index') }}" class="btn btn-outline-secondary">Quay lại</a>
+                    </div>
+                </form>
             </div>
         </div>
     </div>

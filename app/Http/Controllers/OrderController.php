@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\Product;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -16,20 +18,51 @@ class OrderController extends Controller
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        $orders = Order::where('user_id', Auth::id())
-            ->with('items.product')
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $shopId = $this->currentShopId();
+        $query = Order::where('shop_id', $shopId)->with('items');
 
-        return view('orders.index', compact('orders'));
+        if ($request->filled('search')) {
+            $search = trim($request->string('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('order_code', 'like', "%{$search}%")
+                  ->orWhere('customer_name', 'like', "%{$search}%")
+                  ->orWhere('customer_phone', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->string('status'));
+        }
+
+        if ($request->filled('channel')) {
+            $query->where('channel', $request->string('channel'));
+        }
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('order_date', '>=', $request->date('date_from'));
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('order_date', '<=', $request->date('date_to'));
+        }
+
+        $summaryQuery = (clone $query)->where('status', 'completed');
+        $summaryRevenue = (float) $summaryQuery->sum('total_amount');
+        $summaryProfit = (float) $summaryQuery->sum('total_profit');
+        $summaryOrders = (int) $summaryQuery->count();
+
+        $orders = $query->orderByDesc('order_date')->orderByDesc('id')->paginate(15)->withQueryString();
+
+        return view('orders.index', compact('orders', 'summaryRevenue', 'summaryProfit', 'summaryOrders'));
     }
 
     public function create()
     {
-        $products = Product::where('user_id', Auth::id())
+        $products = Product::where('shop_id', $this->currentShopId())
             ->where('stock_quantity', '>', 0)
+            ->orderBy('name')
             ->get();
 
         return view('orders.create', compact('products'));
@@ -37,73 +70,170 @@ class OrderController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'customer_name' => 'nullable|string|max:255',
-            'products' => 'required|array|min:1',
-            'products.*.id' => 'required|exists:products,id',
-            'products.*.quantity' => 'required|integer|min:1',
+        $shopId = $this->currentShopId();
+
+        $validated = $request->validate([
+            'customer_name' => ['nullable', 'string', 'max:255'],
+            'customer_phone' => ['nullable', 'string', 'max:30'],
+            'channel' => ['required', Rule::in(array_keys(Order::CHANNELS))],
+            'payment_method' => ['required', Rule::in(array_keys(Order::PAYMENT_METHODS))],
+            'order_date' => ['nullable', 'date'],
+            'discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'shipping_fee' => ['nullable', 'numeric', 'min:0'],
+            'platform_fee' => ['nullable', 'numeric', 'min:0'],
+            'note' => ['nullable', 'string', 'max:1000'],
+            'products' => ['required', 'array', 'min:1'],
+            'products.*.id' => [
+                'required',
+                Rule::exists('products', 'id')
+                    ->where('shop_id', $shopId)
+                    ->whereNull('deleted_at'),
+            ],
+            'products.*.quantity' => ['required', 'integer', 'min:1'],
+        ], [
+            'products.required' => 'Vui lòng chọn ít nhất 1 sản phẩm.',
+            'products.*.id.required' => 'Vui lòng chọn sản phẩm.',
+            'products.*.id.exists' => 'Sản phẩm không hợp lệ hoặc không thuộc cửa hàng.',
+            'products.*.quantity.min' => 'Số lượng phải lớn hơn 0.',
         ]);
 
-        DB::beginTransaction();
-        try {
-            $totalAmount = 0;
-            $totalProfit = 0;
+        // Gop cac dong trung product_id de kiem tra ton kho chinh xac
+        $aggregated = [];
+        foreach ($validated['products'] as $row) {
+            $productId = (int) $row['id'];
+            $aggregated[$productId] = ($aggregated[$productId] ?? 0) + (int) $row['quantity'];
+        }
+
+        $discountAmount = (float) ($validated['discount_amount'] ?? 0);
+        $shippingFee = (float) ($validated['shipping_fee'] ?? 0);
+        $platformFee = (float) ($validated['platform_fee'] ?? 0);
+        $orderDate = !empty($validated['order_date'])
+            ? Carbon::parse($validated['order_date'])
+            : now();
+
+        $order = DB::transaction(function () use (
+            $shopId,
+            $validated,
+            $aggregated,
+            $discountAmount,
+            $shippingFee,
+            $platformFee,
+            $orderDate
+        ) {
+            $subtotalAmount = 0;
+            $totalCost = 0;
             $itemsToInsert = [];
 
-            foreach ($request->products as $item) {
-                $product = Product::where('id', $item['id'])
-                    ->where('user_id', Auth::id())
+            foreach ($aggregated as $productId => $quantity) {
+                $product = Product::where('id', $productId)
+                    ->where('shop_id', $shopId)
+                    ->lockForUpdate()
                     ->firstOrFail();
 
-                if ($product->stock_quantity < $item['quantity']) {
-                    return back()->withErrors(["Sản phẩm '{$product->name}' không đủ số lượng trong kho! (Tồn: {$product->stock_quantity})"]);
+                if ($product->stock_quantity < $quantity) {
+                    throw ValidationException::withMessages([
+                        'products' => "Sản phẩm '{$product->name}' không đủ tồn kho (hiện còn: {$product->stock_quantity}, cần: {$quantity}).",
+                    ]);
                 }
 
-                $quantity = $item['quantity'];
-                $costPrice = $product->cost_price;
-                $sellingPrice = $product->selling_price;
+                $costPrice = (float) $product->cost_price;
+                $sellingPrice = (float) $product->selling_price;
+                $lineAmount = $sellingPrice * $quantity;
+                $lineCost = $costPrice * $quantity;
+                $lineProfit = $lineAmount - $lineCost;
 
-                $itemSubtotal = $sellingPrice * $quantity;
-                $itemProfit = ($sellingPrice - $costPrice) * $quantity;
+                $subtotalAmount += $lineAmount;
+                $totalCost += $lineCost;
 
-                $totalAmount += $itemSubtotal;
-                $totalProfit += $itemProfit;
-
-                // Trừ tồn kho
                 $product->decrement('stock_quantity', $quantity);
 
                 $itemsToInsert[] = [
                     'product_id' => $product->id,
+                    'product_name_snapshot' => $product->name,
                     'quantity' => $quantity,
                     'unit_cost_price' => $costPrice,
                     'unit_selling_price' => $sellingPrice,
-                    'subtotal_profit' => $itemProfit,
+                    'subtotal_amount' => $lineAmount,
+                    'subtotal_profit' => $lineProfit,
                 ];
             }
 
-            // Tạo đơn hàng
+            $totalAmount = max(0, $subtotalAmount - $discountAmount);
+            $totalProfit = $totalAmount - $totalCost - $platformFee - $shippingFee;
+
             $order = Order::create([
+                'shop_id' => $shopId,
                 'user_id' => Auth::id(),
-                'customer_name' => $request->customer_name,
+                'order_code' => Order::generateOrderCode($shopId),
+                'customer_name' => $validated['customer_name'] ?? null,
+                'customer_phone' => $validated['customer_phone'] ?? null,
+                'channel' => $validated['channel'],
+                'payment_method' => $validated['payment_method'],
+                'subtotal_amount' => $subtotalAmount,
+                'discount_amount' => $discountAmount,
+                'shipping_fee' => $shippingFee,
+                'platform_fee' => $platformFee,
                 'total_amount' => $totalAmount,
+                'total_cost' => $totalCost,
                 'total_profit' => $totalProfit,
                 'status' => 'completed',
-                'order_date' => now(),
+                'note' => $validated['note'] ?? null,
+                'order_date' => $orderDate,
             ]);
 
-            // Thêm chi tiết đơn hàng
             foreach ($itemsToInsert as $item) {
                 $order->items()->create($item);
             }
 
-            DB::commit();
+            return $order;
+        });
 
-            return redirect()->route('orders.index')->with('success', 'Đơn hàng đã được tạo thành công!');
+        return redirect()
+            ->route('orders.show', $order)
+            ->with('success', "Đã tạo đơn hàng {$order->order_code} thành công!");
+    }
 
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return back()->withErrors(['Đã có lỗi xảy ra khi tạo đơn hàng: ' . $e->getMessage()]);
-        }
+    public function show(Order $order)
+    {
+        abort_if($order->shop_id !== $this->currentShopId(), 403);
+        $order->load(['items.product', 'user']);
+
+        return view('orders.show', compact('order'));
+    }
+
+    public function cancel(Order $order)
+    {
+        $shopId = $this->currentShopId();
+        abort_if($order->shop_id !== $shopId, 403);
+
+        DB::transaction(function () use ($order, $shopId) {
+            $lockedOrder = Order::where('id', $order->id)
+                ->where('shop_id', $shopId)
+                ->with('items')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedOrder->status === 'cancelled') {
+                throw ValidationException::withMessages([
+                    'order' => 'Đơn hàng này đã được hủy trước đó.',
+                ]);
+            }
+
+            foreach ($lockedOrder->items as $item) {
+                if ($item->product_id) {
+                    Product::withTrashed()
+                        ->where('id', $item->product_id)
+                        ->where('shop_id', $shopId)
+                        ->lockForUpdate()
+                        ->increment('stock_quantity', $item->quantity);
+                }
+            }
+
+            $lockedOrder->update(['status' => 'cancelled']);
+        });
+
+        return redirect()
+            ->route('orders.show', $order)
+            ->with('success', "Đã hủy đơn hàng {$order->order_code} và hoàn lại số lượng tồn kho!");
     }
 }
-

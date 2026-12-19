@@ -1,32 +1,36 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\ProductController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\OrderController;
-
-/*
-|--------------------------------------------------------------------------
-| Web Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register web routes for your application. These
-| routes are loaded by the RouteServiceProvider and all of them will
-| be assigned to the "web" middleware group. Make something great!
-|
-*/
+use App\Http\Controllers\ProductController;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
+    if (Auth::check()) {
+        return redirect()->route('home');
+    }
+
     return view('welcome');
 });
 
 Auth::routes();
 
-Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
+Route::middleware('auth')->group(function () {
+    Route::get('/home', [HomeController::class, 'index'])->name('home');
 
-// Products Routes
-Route::resource('products', ProductController::class);
+    // Danh mục sản phẩm
+    Route::resource('categories', CategoryController::class)->except(['show']);
 
-// Orders Routes
-Route::resource('orders', OrderController::class);
+    // Sản phẩm
+    Route::resource('products', ProductController::class)->except(['show']);
 
+    // Đơn hàng
+    Route::resource('orders', OrderController::class)->only(['index', 'create', 'store', 'show']);
+    Route::patch('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
 
+    // Chi phí vận hành
+    Route::resource('expenses', ExpenseController::class)->except(['show']);
+});

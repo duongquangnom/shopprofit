@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
@@ -13,35 +15,130 @@ class ProductController extends Controller
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        $products = Product::where('user_id', Auth::id())->get();
-        return view('products.index', compact('products'));
+        $shopId = $this->currentShopId();
+
+        $query = Product::where('shop_id', $shopId)->with('category');
+
+        if ($request->filled('search')) {
+            $search = trim($request->string('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('sku', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->integer('category_id'));
+        }
+
+        if ($request->boolean('low_stock')) {
+            $query->whereColumn('stock_quantity', '<=', 'low_stock_threshold');
+        }
+
+        $products = $query->orderByDesc('created_at')->paginate(15)->withQueryString();
+        $categories = Category::where('shop_id', $shopId)->orderBy('name')->get();
+
+        $lowStockCount = Product::where('shop_id', $shopId)
+            ->whereColumn('stock_quantity', '<=', 'low_stock_threshold')
+            ->count();
+
+        return view('products.index', compact('products', 'categories', 'lowStockCount'));
     }
 
     public function create()
     {
-        return view('products.create');
+        $categories = Category::where('shop_id', $this->currentShopId())->orderBy('name')->get();
+
+        return view('products.create', compact('categories'));
     }
 
     public function store(Request $request)
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'cost_price' => 'required|numeric|min:0',
-            'selling_price' => 'required|numeric|min:0',
-            'stock_quantity' => 'required|integer|min:0',
-        ]);
+        $shopId = $this->currentShopId();
+        $validated = $this->validateProduct($request, $shopId);
 
         Product::create([
+            'shop_id' => $shopId,
             'user_id' => Auth::id(),
-            'name' => $request->name,
-            'sku' => $request->sku,
-            'cost_price' => $request->cost_price,
-            'selling_price' => $request->selling_price,
-            'stock_quantity' => $request->stock_quantity,
+            'category_id' => $validated['category_id'] ?? null,
+            'name' => $validated['name'],
+            'sku' => $validated['sku'] ?: null,
+            'cost_price' => $validated['cost_price'],
+            'selling_price' => $validated['selling_price'],
+            'stock_quantity' => $validated['stock_quantity'],
+            'low_stock_threshold' => $validated['low_stock_threshold'],
         ]);
 
-        return redirect()->route('products.index')->with('success', 'Sản phẩm đã được thêm!');
+        return redirect()->route('products.index')->with('success', 'Đã thêm sản phẩm mới!');
+    }
+
+    public function edit(Product $product)
+    {
+        $shopId = $this->currentShopId();
+        abort_if($product->shop_id !== $shopId, 403);
+
+        $categories = Category::where('shop_id', $shopId)->orderBy('name')->get();
+
+        return view('products.edit', compact('product', 'categories'));
+    }
+
+    public function update(Request $request, Product $product)
+    {
+        $shopId = $this->currentShopId();
+        abort_if($product->shop_id !== $shopId, 403);
+
+        $validated = $this->validateProduct($request, $shopId, $product->id);
+
+        $product->update([
+            'category_id' => $validated['category_id'] ?? null,
+            'name' => $validated['name'],
+            'sku' => $validated['sku'] ?: null,
+            'cost_price' => $validated['cost_price'],
+            'selling_price' => $validated['selling_price'],
+            'stock_quantity' => $validated['stock_quantity'],
+            'low_stock_threshold' => $validated['low_stock_threshold'],
+        ]);
+
+        return redirect()->route('products.index')->with('success', 'Đã cập nhật sản phẩm!');
+    }
+
+    public function destroy(Product $product)
+    {
+        abort_if($product->shop_id !== $this->currentShopId(), 403);
+
+        $product->delete();
+
+        return redirect()->route('products.index')->with('success', 'Đã xóa mềm sản phẩm (lịch sử đơn hàng cũ vẫn được giữ nguyên).');
+    }
+
+    private function validateProduct(Request $request, int $shopId, ?int $ignoreId = null): array
+    {
+        return $request->validate([
+            'category_id' => [
+                'nullable',
+                Rule::exists('categories', 'id')->where('shop_id', $shopId),
+            ],
+            'name' => ['required', 'string', 'max:255'],
+            'sku' => [
+                'nullable',
+                'string',
+                'max:100',
+                Rule::unique('products', 'sku')
+                    ->where('shop_id', $shopId)
+                    ->ignore($ignoreId),
+            ],
+            'cost_price' => ['required', 'numeric', 'min:0'],
+            'selling_price' => ['required', 'numeric', 'min:0'],
+            'stock_quantity' => ['required', 'integer', 'min:0'],
+            'low_stock_threshold' => ['required', 'integer', 'min:0'],
+        ], [
+            'name.required' => 'Vui lòng nhập tên sản phẩm.',
+            'sku.unique' => 'Mã SKU này đã tồn tại trong cửa hàng.',
+            'cost_price.required' => 'Vui lòng nhập giá vốn.',
+            'selling_price.required' => 'Vui lòng nhập giá bán.',
+            'stock_quantity.required' => 'Vui lòng nhập số lượng tồn kho.',
+        ]);
     }
 }
