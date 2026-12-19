@@ -18,20 +18,20 @@
         <form method="GET" action="{{ route('expenses.index') }}" class="row g-2 align-items-end">
             <div class="col-md-4">
                 <label class="form-label small text-muted mb-1">Tìm kiếm</label>
-                <input type="text" name="search" class="form-control" value="{{ request('search') }}" placeholder="Nội dung chi, ghi chú...">
+                <input type="text" name="search" class="form-control" value="{{ is_string(request('search')) ? request('search') : '' }}" placeholder="Nội dung chi, ghi chú...">
             </div>
             <div class="col-md-3">
                 <label class="form-label small text-muted mb-1">Danh mục chi</label>
                 <select name="category" class="form-select">
                     <option value="">Tất cả danh mục</option>
                     @foreach (\App\Models\Expense::CATEGORIES as $key => $label)
-                        <option value="{{ $key }}" {{ request('category') === $key ? 'selected' : '' }}>{{ $label }}</option>
+                        <option value="{{ $key }}" {{ is_string(request('category')) && request('category') === $key ? 'selected' : '' }}>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Tháng</label>
-                <input type="month" name="month" class="form-control" value="{{ request('month') }}">
+                <input type="month" name="month" class="form-control" value="{{ is_string(request('month')) ? request('month') : '' }}">
             </div>
             <div class="col-md-3 d-flex gap-2">
                 <button type="submit" class="btn btn-outline-primary flex-grow-1"><i class="bi bi-search me-1"></i>Lọc</button>

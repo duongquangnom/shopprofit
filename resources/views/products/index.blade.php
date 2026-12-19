@@ -23,14 +23,14 @@
         <form method="GET" action="{{ route('products.index') }}" class="row g-2 align-items-end">
             <div class="col-md-4">
                 <label class="form-label small text-muted mb-1">Tìm theo tên hoặc SKU</label>
-                <input type="text" name="search" class="form-control" value="{{ request('search') }}" placeholder="Nhập tên sản phẩm, mã SKU...">
+                <input type="text" name="search" class="form-control" value="{{ is_string(request('search')) ? request('search') : '' }}" placeholder="Nhập tên sản phẩm, mã SKU...">
             </div>
             <div class="col-md-3">
                 <label class="form-label small text-muted mb-1">Danh mục</label>
                 <select name="category_id" class="form-select">
                     <option value="">-- Tất cả danh mục --</option>
                     @foreach ($categories as $category)
-                        <option value="{{ $category->id }}" {{ (string) request('category_id') === (string) $category->id ? 'selected' : '' }}>
+                        <option value="{{ $category->id }}" {{ is_string(request('category_id')) && request('category_id') === (string) $category->id ? 'selected' : '' }}>
                             {{ $category->name }}
                         </option>
                     @endforeach

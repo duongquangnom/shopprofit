@@ -39,14 +39,14 @@
         <form method="GET" action="{{ route('orders.index') }}" class="row g-2 align-items-end">
             <div class="col-md-3">
                 <label class="form-label small text-muted mb-1">Tìm kiếm</label>
-                <input type="text" name="search" class="form-control" value="{{ request('search') }}" placeholder="Mã đơn, tên, SĐT khách...">
+                <input type="text" name="search" class="form-control" value="{{ is_string(request('search')) ? request('search') : '' }}" placeholder="Mã đơn, tên, SĐT khách...">
             </div>
             <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Trạng thái</label>
                 <select name="status" class="form-select">
                     <option value="">Tất cả</option>
                     @foreach (\App\Models\Order::STATUSES as $key => $label)
-                        <option value="{{ $key }}" {{ request('status') === $key ? 'selected' : '' }}>{{ $label }}</option>
+                        <option value="{{ $key }}" {{ is_string(request('status')) && request('status') === $key ? 'selected' : '' }}>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>
@@ -55,17 +55,17 @@
                 <select name="channel" class="form-select">
                     <option value="">Tất cả</option>
                     @foreach (\App\Models\Order::CHANNELS as $key => $label)
-                        <option value="{{ $key }}" {{ request('channel') === $key ? 'selected' : '' }}>{{ $label }}</option>
+                        <option value="{{ $key }}" {{ is_string(request('channel')) && request('channel') === $key ? 'selected' : '' }}>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Từ ngày</label>
-                <input type="date" name="date_from" class="form-control" value="{{ request('date_from') }}">
+                <input type="date" name="date_from" class="form-control" value="{{ is_string(request('date_from')) ? request('date_from') : '' }}">
             </div>
             <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Đến ngày</label>
-                <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
+                <input type="date" name="date_to" class="form-control" value="{{ is_string(request('date_to')) ? request('date_to') : '' }}">
             </div>
             <div class="col-md-1 d-flex gap-1">
                 <button type="submit" class="btn btn-outline-primary flex-grow-1" title="Lọc"><i class="bi bi-search"></i></button>

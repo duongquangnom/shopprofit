@@ -21,7 +21,7 @@ class HomeController extends Controller
     public function index(Request $request)
     {
         $shopId = $this->currentShopId();
-        $range = $request->string('range', 'this_month')->toString();
+        $range = $this->queryString($request, 'range', 'this_month');
 
         switch ($range) {
             case 'today':
@@ -37,9 +37,9 @@ class HomeController extends Controller
                 $endDate = now()->subMonthNoOverflow()->endOfMonth();
                 break;
             case 'custom':
-                $startDate = $this->parseDateSafely($request->string('date_from')->toString())?->startOfDay()
+                $startDate = $this->parseStrictDate($this->queryString($request, 'date_from'))?->startOfDay()
                     ?? now()->startOfMonth();
-                $endDate = $this->parseDateSafely($request->string('date_to')->toString())?->endOfDay()
+                $endDate = $this->parseStrictDate($this->queryString($request, 'date_to'))?->endOfDay()
                     ?? now()->endOfDay();
                 break;
             case 'this_month':
@@ -172,18 +172,5 @@ class HomeController extends Controller
             'recentOrders',
             'lowStockProducts'
         ));
-    }
-
-    private function parseDateSafely(string $value): ?Carbon
-    {
-        if ($value === '') {
-            return null;
-        }
-
-        try {
-            return Carbon::createFromFormat('Y-m-d', $value);
-        } catch (\Throwable $e) {
-            return null;
-        }
     }
 }

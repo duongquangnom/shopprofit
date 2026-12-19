@@ -21,16 +21,18 @@ class ProductController extends Controller
 
         $query = Product::where('shop_id', $shopId)->with('category');
 
-        if ($request->filled('search')) {
-            $search = trim($request->string('search'));
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('sku', 'like', "%{$search}%");
+        $search = $this->queryString($request, 'search');
+        if ($search !== '') {
+            $escaped = $this->escapeLike($search);
+            $query->where(function ($q) use ($escaped) {
+                $q->where('name', 'like', "%{$escaped}%")
+                  ->orWhere('sku', 'like', "%{$escaped}%");
             });
         }
 
-        if ($request->filled('category_id')) {
-            $query->where('category_id', $request->integer('category_id'));
+        $categoryId = $this->queryString($request, 'category_id');
+        if ($categoryId !== '' && ctype_digit($categoryId)) {
+            $query->where('category_id', (int) $categoryId);
         }
 
         if ($request->boolean('low_stock')) {
@@ -118,6 +120,7 @@ class ProductController extends Controller
         return $request->validate([
             'category_id' => [
                 'nullable',
+                'integer',
                 Rule::exists('categories', 'id')->where('shop_id', $shopId),
             ],
             'name' => ['required', 'string', 'max:255'],

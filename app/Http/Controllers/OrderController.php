@@ -21,41 +21,36 @@ class OrderController extends Controller
     public function index(Request $request)
     {
         $shopId = $this->currentShopId();
-        $query = Order::where('shop_id', $shopId)->with('items');
+        $query = Order::where('shop_id', $shopId)->with('items.product');
 
-        if ($request->filled('search')) {
-            $search = trim($request->string('search'));
-            $query->where(function ($q) use ($search) {
-                $q->where('order_code', 'like', "%{$search}%")
-                  ->orWhere('customer_name', 'like', "%{$search}%")
-                  ->orWhere('customer_phone', 'like', "%{$search}%");
+        $search = $this->queryString($request, 'search');
+        if ($search !== '') {
+            $escaped = $this->escapeLike($search);
+            $query->where(function ($q) use ($escaped) {
+                $q->where('order_code', 'like', "%{$escaped}%")
+                  ->orWhere('customer_name', 'like', "%{$escaped}%")
+                  ->orWhere('customer_phone', 'like', "%{$escaped}%");
             });
         }
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status'));
+        $status = $this->queryString($request, 'status');
+        if ($status !== '' && array_key_exists($status, Order::STATUSES)) {
+            $query->where('status', $status);
         }
 
-        if ($request->filled('channel')) {
-            $query->where('channel', $request->string('channel'));
+        $channel = $this->queryString($request, 'channel');
+        if ($channel !== '' && array_key_exists($channel, Order::CHANNELS)) {
+            $query->where('channel', $channel);
         }
 
-        if ($request->filled('date_from')) {
-            try {
-                $from = Carbon::createFromFormat('Y-m-d', $request->string('date_from')->toString());
-                $query->whereDate('order_date', '>=', $from->toDateString());
-            } catch (\Throwable $e) {
-                // Bỏ qua tham số ngày không hợp lệ trên URL
-            }
+        $from = $this->parseStrictDate($this->queryString($request, 'date_from'));
+        if ($from) {
+            $query->whereDate('order_date', '>=', $from->toDateString());
         }
 
-        if ($request->filled('date_to')) {
-            try {
-                $to = Carbon::createFromFormat('Y-m-d', $request->string('date_to')->toString());
-                $query->whereDate('order_date', '<=', $to->toDateString());
-            } catch (\Throwable $e) {
-                // Bỏ qua tham số ngày không hợp lệ trên URL
-            }
+        $to = $this->parseStrictDate($this->queryString($request, 'date_to'));
+        if ($to) {
+            $query->whereDate('order_date', '<=', $to->toDateString());
         }
 
         $summaryQuery = (clone $query)->where('status', 'completed');
@@ -92,9 +87,10 @@ class OrderController extends Controller
             'shipping_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'platform_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
             'note' => ['nullable', 'string', 'max:1000'],
-            'products' => ['required', 'array', 'min:1'],
+            'products' => ['required', 'array', 'min:1', 'max:100'],
             'products.*.id' => [
                 'required',
+                'integer',
                 Rule::exists('products', 'id')
                     ->where('shop_id', $shopId)
                     ->whereNull('deleted_at'),

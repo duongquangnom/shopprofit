@@ -19,23 +19,23 @@ class ExpenseController extends Controller
         $shopId = $this->currentShopId();
         $query = Expense::where('shop_id', $shopId);
 
-        if ($request->filled('category')) {
-            $query->where('category', $request->string('category'));
+        $category = $this->queryString($request, 'category');
+        if ($category !== '' && array_key_exists($category, Expense::CATEGORIES)) {
+            $query->where('category', $category);
         }
 
-        if ($request->filled('month')) {
-            $monthInput = $request->string('month')->toString();
-            if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $monthInput, $matches)) {
-                $query->whereYear('expense_date', (int) $matches[1])
-                      ->whereMonth('expense_date', (int) $matches[2]);
-            }
+        $monthInput = $this->queryString($request, 'month');
+        if ($monthInput !== '' && preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $monthInput, $matches)) {
+            $query->whereYear('expense_date', (int) $matches[1])
+                  ->whereMonth('expense_date', (int) $matches[2]);
         }
 
-        if ($request->filled('search')) {
-            $search = trim($request->string('search'));
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+        $search = $this->queryString($request, 'search');
+        if ($search !== '') {
+            $escaped = $this->escapeLike($search);
+            $query->where(function ($q) use ($escaped) {
+                $q->where('title', 'like', "%{$escaped}%")
+                  ->orWhere('description', 'like', "%{$escaped}%");
             });
         }
 
