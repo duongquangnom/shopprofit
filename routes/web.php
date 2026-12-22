@@ -29,6 +29,8 @@ Route::middleware(['auth', 'has.shop'])->group(function () {
 
     // Đơn hàng
     Route::resource('orders', OrderController::class)->only(['index', 'create', 'store', 'show']);
+    Route::patch('/orders/{order}/complete', [OrderController::class, 'complete'])->name('orders.complete');
+    Route::post('/orders/{order}/returns', [OrderController::class, 'returnItems'])->name('orders.returns.store');
     Route::patch('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
 
     // Chi phí vận hành

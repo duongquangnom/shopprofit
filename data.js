@@ -1,0 +1,208 @@
+// data.js - Dữ liệu loài thú, kỹ năng và vật phẩm cho YakkaMon
+
+export const TYPE_CHART = {
+  fire: { strong: "grass", weak: "water", label: "LỬA", color: "#ff5e3a" },
+  water: { strong: "fire", weak: "grass", label: "NƯỚC", color: "#2e86de" },
+  grass: { strong: "water", weak: "fire", label: "CỎ", color: "#26de81" },
+};
+
+export const SPECIES = {
+  // --- 3 Loài Khởi Đầu (Base -> Evolved tại Level 5) ---
+  emberkit: {
+    id: "emberkit",
+    name: "Emberkit",
+    type: "fire",
+    starter: true,
+    baseHp: 38,
+    baseAtk: 13,
+    baseDef: 7,
+    skill: { name: "Lửa Nhỏ", power: 1.5, type: "fire", energyCost: 15 },
+    evolveAt: 5,
+    evolveTo: "blazefox",
+    desc: "Cáo lửa tinh nghịch.",
+  },
+  blazefox: {
+    id: "blazefox",
+    name: "Blazefox",
+    type: "fire",
+    starter: false,
+    baseHp: 62,
+    baseAtk: 22,
+    baseDef: 12,
+    skill: { name: "Bão Lửa", power: 1.75, type: "fire", energyCost: 20 },
+    evolveAt: null,
+    evolveTo: null,
+    desc: "Dạng tiến hóa rực lửa.",
+  },
+
+  aquapup: {
+    id: "aquapup",
+    name: "Aquapup",
+    type: "water",
+    starter: true,
+    baseHp: 42,
+    baseAtk: 11,
+    baseDef: 9,
+    skill: { name: "Tia Nước", power: 1.5, type: "water", energyCost: 15 },
+    evolveAt: 5,
+    evolveTo: "tidehound",
+    desc: "Cún nước nhanh nhẹn.",
+  },
+  tidehound: {
+    id: "tidehound",
+    name: "Tidehound",
+    type: "water",
+    starter: false,
+    baseHp: 68,
+    baseAtk: 19,
+    baseDef: 15,
+    skill: { name: "Sóng Thần", power: 1.75, type: "water", energyCost: 20 },
+    evolveAt: null,
+    evolveTo: null,
+    desc: "Thần thú thủy triều.",
+  },
+
+  sproutle: {
+    id: "sproutle",
+    name: "Sproutle",
+    type: "grass",
+    starter: true,
+    baseHp: 44,
+    baseAtk: 10,
+    baseDef: 10,
+    skill: { name: "Lá Sắc", power: 1.5, type: "grass", energyCost: 15 },
+    evolveAt: 5,
+    evolveTo: "floratail",
+    desc: "Bé rùa mầm xanh.",
+  },
+  floratail: {
+    id: "floratail",
+    name: "Floratail",
+    type: "grass",
+    starter: false,
+    baseHp: 72,
+    baseAtk: 18,
+    baseDef: 17,
+    skill: { name: "Rừng Cổ", power: 1.75, type: "grass", energyCost: 20 },
+    evolveAt: null,
+    evolveTo: null,
+    desc: "Linh thú hoa lá.",
+  },
+
+  // --- 3 Quái Hoang Dã ---
+  cindermole: {
+    id: "cindermole",
+    name: "Cindermole",
+    type: "fire",
+    starter: false,
+    wild: true,
+    baseHp: 32,
+    baseAtk: 11,
+    baseDef: 6,
+    skill: { name: "Tàn Tro", power: 1.35, type: "fire", energyCost: 12 },
+    evolveAt: null,
+    evolveTo: null,
+    desc: "Chuột chũi than hồng.",
+  },
+  bubblish: {
+    id: "bubblish",
+    name: "Bubblish",
+    type: "water",
+    starter: false,
+    wild: true,
+    baseHp: 35,
+    baseAtk: 10,
+    baseDef: 7,
+    skill: { name: "Bọt Biển", power: 1.35, type: "water", energyCost: 12 },
+    evolveAt: null,
+    evolveTo: null,
+    desc: "Cá bong bóng vui nhộn.",
+  },
+  mosshroom: {
+    id: "mosshroom",
+    name: "Mosshroom",
+    type: "grass",
+    starter: false,
+    wild: true,
+    baseHp: 36,
+    baseAtk: 9,
+    baseDef: 8,
+    skill: { name: "Bào Tử", power: 1.35, type: "grass", energyCost: 12 },
+    evolveAt: null,
+    evolveTo: null,
+    desc: "Nấm rêu rừng sâu.",
+  },
+};
+
+export const STARTER_IDS = ["emberkit", "aquapup", "sproutle"];
+export const WILD_IDS = ["cindermole", "bubblish", "mosshroom"];
+
+export const ITEMS = {
+  berry: {
+    id: "berry",
+    name: "Berry",
+    price: 15,
+    desc: "+35 Đói, +20 HP",
+    usableHome: true,
+    usableBattle: true,
+    effect: { hunger: 35, hp: 20, mood: 5 },
+  },
+  potion: {
+    id: "potion",
+    name: "Potion",
+    price: 25,
+    desc: "Hồi 50 HP",
+    usableHome: true,
+    usableBattle: true,
+    effect: { hp: 50 },
+  },
+  super_potion: {
+    id: "super_potion",
+    name: "Super Potion",
+    price: 50,
+    desc: "Hồi 100 HP",
+    usableHome: true,
+    usableBattle: true,
+    effect: { hp: 100 },
+  },
+  treat: {
+    id: "treat",
+    name: "Bánh Ngọt",
+    price: 20,
+    desc: "+40 Vui, +20 NL",
+    usableHome: true,
+    usableBattle: false,
+    effect: { mood: 40, energy: 20 },
+  },
+  orb: {
+    id: "orb",
+    name: "Capture Orb",
+    price: 35,
+    desc: "Bắt quái hoang dã",
+    usableHome: false,
+    usableBattle: true,
+    effect: { capture: true },
+  },
+};
+
+export function createCreature(speciesId, level = 1) {
+  const sp = SPECIES[speciesId];
+  const lvlBonus = level - 1;
+  const maxHp = sp.baseHp + lvlBonus * 8;
+  return {
+    uid: `${speciesId}_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+    speciesId,
+    name: sp.name,
+    type: sp.type,
+    level,
+    exp: 0,
+    expToNext: 45 + lvlBonus * 25,
+    hp: maxHp,
+    maxHp,
+    atk: sp.baseAtk + lvlBonus * 3,
+    def: sp.baseDef + lvlBonus * 2,
+    hunger: 100,
+    mood: 100,
+    energy: 100,
+  };
+}

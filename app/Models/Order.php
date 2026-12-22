@@ -27,7 +27,18 @@ class Order extends Model
     public const STATUSES = [
         'completed' => 'Hoàn tất',
         'pending' => 'Đang xử lý',
+        'returned' => 'Đã hoàn toàn bộ',
         'cancelled' => 'Đã hủy',
+    ];
+
+    /**
+     * Cac trang thai duoc dua vao bao cao doanh thu & loi nhuan.
+     * Don 'pending' (chua hoan thanh) va 'cancelled' (da huy) KHONG duoc tinh.
+     * Don 'returned' van tinh vi co the phat sinh lo phi ship/phi san khong hoan lai (net_revenue = 0).
+     */
+    public const REPORTABLE_STATUSES = [
+        'completed',
+        'returned',
     ];
 
     protected $fillable = [
@@ -40,10 +51,13 @@ class Order extends Model
         'payment_method',
         'subtotal_amount',
         'discount_amount',
+        'refund_amount',
         'shipping_fee',
         'platform_fee',
         'total_amount',
+        'net_revenue',
         'total_cost',
+        'returned_cost',
         'total_profit',
         'status',
         'note',
@@ -53,10 +67,13 @@ class Order extends Model
     protected $casts = [
         'subtotal_amount' => 'decimal:2',
         'discount_amount' => 'decimal:2',
+        'refund_amount' => 'decimal:2',
         'shipping_fee' => 'decimal:2',
         'platform_fee' => 'decimal:2',
         'total_amount' => 'decimal:2',
+        'net_revenue' => 'decimal:2',
         'total_cost' => 'decimal:2',
+        'returned_cost' => 'decimal:2',
         'total_profit' => 'decimal:2',
         'order_date' => 'datetime',
     ];
@@ -74,6 +91,21 @@ class Order extends Model
     public function items()
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function returns()
+    {
+        return $this->hasMany(OrderReturn::class)->orderByDesc('return_date')->orderByDesc('id');
+    }
+
+    public function getNetCostAttribute(): float
+    {
+        return max(0, (float) $this->total_cost - (float) $this->returned_cost);
+    }
+
+    public function getRefundableAmountAttribute(): float
+    {
+        return max(0, (float) $this->total_amount - (float) $this->refund_amount);
     }
 
     public function getChannelLabelAttribute(): string

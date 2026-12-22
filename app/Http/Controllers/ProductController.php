@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductCostHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
@@ -61,17 +63,29 @@ class ProductController extends Controller
         $shopId = $this->currentShopId();
         $validated = $this->validateProduct($request, $shopId);
 
-        Product::create([
-            'shop_id' => $shopId,
-            'user_id' => Auth::id(),
-            'category_id' => $validated['category_id'] ?? null,
-            'name' => $validated['name'],
-            'sku' => $validated['sku'] ?: null,
-            'cost_price' => $validated['cost_price'],
-            'selling_price' => $validated['selling_price'],
-            'stock_quantity' => $validated['stock_quantity'],
-            'low_stock_threshold' => $validated['low_stock_threshold'],
-        ]);
+        DB::transaction(function () use ($shopId, $validated) {
+            $product = Product::create([
+                'shop_id' => $shopId,
+                'user_id' => Auth::id(),
+                'category_id' => $validated['category_id'] ?? null,
+                'name' => $validated['name'],
+                'sku' => $validated['sku'] ?: null,
+                'cost_price' => $validated['cost_price'],
+                'selling_price' => $validated['selling_price'],
+                'stock_quantity' => $validated['stock_quantity'],
+                'low_stock_threshold' => $validated['low_stock_threshold'],
+            ]);
+
+            ProductCostHistory::create([
+                'shop_id' => $shopId,
+                'product_id' => $product->id,
+                'user_id' => Auth::id(),
+                'old_cost_price' => null,
+                'new_cost_price' => $product->cost_price,
+                'note' => ($validated['cost_change_note'] ?? null) ?: 'Giá vốn khởi tạo khi thêm sản phẩm',
+                'effective_at' => now(),
+            ]);
+        });
 
         return redirect()->route('products.index')->with('success', 'Đã thêm sản phẩm mới!');
     }
@@ -82,8 +96,9 @@ class ProductController extends Controller
         $shopId = $this->currentShopId();
 
         $categories = Category::where('shop_id', $shopId)->orderBy('name')->get();
+        $costHistories = $product->costHistories()->with('user')->get();
 
-        return view('products.edit', compact('product', 'categories'));
+        return view('products.edit', compact('product', 'categories', 'costHistories'));
     }
 
     public function update(Request $request, Product $product)
@@ -93,17 +108,35 @@ class ProductController extends Controller
 
         $validated = $this->validateProduct($request, $shopId, $product->id);
 
-        $product->update([
-            'category_id' => $validated['category_id'] ?? null,
-            'name' => $validated['name'],
-            'sku' => $validated['sku'] ?: null,
-            'cost_price' => $validated['cost_price'],
-            'selling_price' => $validated['selling_price'],
-            'stock_quantity' => $validated['stock_quantity'],
-            'low_stock_threshold' => $validated['low_stock_threshold'],
-        ]);
+        DB::transaction(function () use ($shopId, $product, $validated) {
+            $oldCost = (float) $product->cost_price;
+            $newCost = (float) $validated['cost_price'];
 
-        return redirect()->route('products.index')->with('success', 'Đã cập nhật sản phẩm!');
+            $product->update([
+                'category_id' => $validated['category_id'] ?? null,
+                'name' => $validated['name'],
+                'sku' => $validated['sku'] ?: null,
+                'cost_price' => $newCost,
+                'selling_price' => $validated['selling_price'],
+                'stock_quantity' => $validated['stock_quantity'],
+                'low_stock_threshold' => $validated['low_stock_threshold'],
+            ]);
+
+            // Chi ghi lich su khi gia von thuc su thay doi. Khong sua loi nhuan cac don hang cu!
+            if (round($oldCost, 2) !== round($newCost, 2)) {
+                ProductCostHistory::create([
+                    'shop_id' => $shopId,
+                    'product_id' => $product->id,
+                    'user_id' => Auth::id(),
+                    'old_cost_price' => $oldCost,
+                    'new_cost_price' => $newCost,
+                    'note' => ($validated['cost_change_note'] ?? null) ?: 'Cập nhật giá vốn sản phẩm',
+                    'effective_at' => now(),
+                ]);
+            }
+        });
+
+        return redirect()->route('products.index')->with('success', 'Đã cập nhật sản phẩm! (Lợi nhuận các đơn hàng cũ vẫn giữ nguyên theo giá vốn tại thời điểm bán.)');
     }
 
     public function destroy(Product $product)
@@ -137,6 +170,7 @@ class ProductController extends Controller
             'selling_price' => ['required', 'numeric', 'min:0', 'max:999999999999.99'],
             'stock_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
             'low_stock_threshold' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'cost_change_note' => ['nullable', 'string', 'max:255'],
         ], [
             'name.required' => 'Vui lòng nhập tên sản phẩm.',
             'sku.unique' => 'Mã SKU này đã tồn tại trong cửa hàng.',

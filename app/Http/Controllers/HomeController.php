@@ -6,14 +6,14 @@ use App\Models\Expense;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
-use Carbon\Carbon;
+use App\Services\ProfitCalculatorService;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class HomeController extends Controller
 {
-    public function __construct()
+    public function __construct(private readonly ProfitCalculatorService $profitService)
     {
         $this->middleware('auth');
     }
@@ -54,30 +54,28 @@ class HomeController extends Controller
             [$startDate, $endDate] = [$endDate->copy()->startOfDay(), $startDate->copy()->endOfDay()];
         }
 
-        // KPI tong quan (chi tinh don hang completed)
-        $completedOrdersQuery = Order::where('shop_id', $shopId)
-            ->where('status', 'completed')
-            ->whereBetween('order_date', [$startDate, $endDate]);
+        $summary = $this->profitService->calculatePeriodSummary($shopId, $startDate, $endDate);
 
-        $orderCount = (int) (clone $completedOrdersQuery)->count();
-        $revenue = (float) (clone $completedOrdersQuery)->sum('total_amount');
-        $grossProfit = (float) (clone $completedOrdersQuery)->sum('total_profit');
+        $orderCount = $summary['order_count'];
+        $grossSales = $summary['gross_sales'];
+        $totalDiscount = $summary['total_discount'];
+        $totalRefund = $summary['total_refund'];
+        $revenue = $summary['net_revenue'];
+        $cogs = $summary['cogs'];
+        $orderFees = $summary['order_fees'];
+        $grossProfit = $summary['gross_profit'];
+        $totalExpenses = $summary['allocated_expenses'];
+        $netProfit = $summary['net_profit'];
+        $grossMargin = $summary['gross_margin'];
+        $profitMargin = $summary['net_margin'];
 
-        $totalExpenses = (float) Expense::where('shop_id', $shopId)
-            ->whereBetween('expense_date', [$startDate->toDateString(), $endDate->toDateString()])
-            ->sum('amount');
-
-        $netProfit = $grossProfit - $totalExpenses;
-        $grossMargin = $revenue > 0 ? ($grossProfit / $revenue) * 100 : 0;
-        $profitMargin = $revenue > 0 ? ($netProfit / $revenue) * 100 : 0;
-
-        // Du lieu bieu do theo ngay
+        // Du lieu bieu do theo ngay (dung doanh thu thuan & chi tinh trang thai REPORTABLE_STATUSES)
         $orderDaily = Order::where('shop_id', $shopId)
-            ->where('status', 'completed')
+            ->whereIn('status', Order::REPORTABLE_STATUSES)
             ->whereBetween('order_date', [$startDate, $endDate])
             ->select(
                 DB::raw('DATE(order_date) as day'),
-                DB::raw('SUM(total_amount) as revenue'),
+                DB::raw('SUM(net_revenue) as revenue'),
                 DB::raw('SUM(total_profit) as gross_profit')
             )
             ->groupBy('day')
@@ -120,20 +118,21 @@ class HomeController extends Controller
             $chartNetProfit[] = round($gp - $exp, 2);
         }
 
-        // Top 5 san pham ban chay trong ky (nhom theo product_id de khong tach dong khi doi ten SP)
+        // Top 5 san pham ban chay trong ky (tinh tren so luong thuc ban = quantity - returned_quantity)
         $topProducts = OrderItem::query()
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->where('orders.shop_id', $shopId)
-            ->where('orders.status', 'completed')
+            ->whereIn('orders.status', Order::REPORTABLE_STATUSES)
             ->whereBetween('orders.order_date', [$startDate, $endDate])
             ->select(
                 'order_items.product_id',
                 DB::raw("MAX(COALESCE(order_items.product_name_snapshot, 'Sản phẩm đã xóa')) as product_name"),
-                DB::raw('SUM(order_items.quantity) as total_qty'),
-                DB::raw('SUM(order_items.subtotal_amount) as total_sales'),
-                DB::raw('SUM(order_items.subtotal_profit) as total_profit')
+                DB::raw('SUM(order_items.quantity - order_items.returned_quantity) as total_qty'),
+                DB::raw('SUM((order_items.quantity - order_items.returned_quantity) * order_items.unit_selling_price) as total_sales'),
+                DB::raw('SUM((order_items.quantity - order_items.returned_quantity) * (order_items.unit_selling_price - order_items.unit_cost_price)) as total_profit')
             )
             ->groupBy('order_items.product_id')
+            ->havingRaw('SUM(order_items.quantity - order_items.returned_quantity) > 0')
             ->orderByDesc('total_profit')
             ->limit(5)
             ->get();
@@ -157,7 +156,12 @@ class HomeController extends Controller
             'startDate',
             'endDate',
             'orderCount',
+            'grossSales',
+            'totalDiscount',
+            'totalRefund',
             'revenue',
+            'cogs',
+            'orderFees',
             'grossProfit',
             'grossMargin',
             'totalExpenses',

@@ -12,6 +12,16 @@ class OrderPolicy
         return (int) $user->shop_id === (int) $order->shop_id;
     }
 
+    public function complete(User $user, Order $order): bool
+    {
+        return (int) $user->shop_id === (int) $order->shop_id;
+    }
+
+    public function returnItems(User $user, Order $order): bool
+    {
+        return (int) $user->shop_id === (int) $order->shop_id;
+    }
+
     public function cancel(User $user, Order $order): bool
     {
         return (int) $user->shop_id === (int) $order->shop_id;

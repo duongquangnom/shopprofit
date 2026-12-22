@@ -49,6 +49,11 @@ class Product extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function costHistories()
+    {
+        return $this->hasMany(ProductCostHistory::class)->orderByDesc('effective_at')->orderByDesc('id');
+    }
+
     public function getProfitPerUnitAttribute(): float
     {
         return (float) $this->selling_price - (float) $this->cost_price;

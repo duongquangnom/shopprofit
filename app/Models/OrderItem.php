@@ -14,6 +14,7 @@ class OrderItem extends Model
         'product_id',
         'product_name_snapshot',
         'quantity',
+        'returned_quantity',
         'unit_cost_price',
         'unit_selling_price',
         'subtotal_amount',
@@ -22,6 +23,7 @@ class OrderItem extends Model
 
     protected $casts = [
         'quantity' => 'integer',
+        'returned_quantity' => 'integer',
         'unit_cost_price' => 'decimal:2',
         'unit_selling_price' => 'decimal:2',
         'subtotal_amount' => 'decimal:2',
@@ -36,6 +38,16 @@ class OrderItem extends Model
     public function product()
     {
         return $this->belongsTo(Product::class)->withTrashed();
+    }
+
+    public function returnItems()
+    {
+        return $this->hasMany(OrderReturnItem::class);
+    }
+
+    public function getRemainingQuantityAttribute(): int
+    {
+        return max(0, (int) $this->quantity - (int) $this->returned_quantity);
     }
 
     public function getDisplayNameAttribute(): string
